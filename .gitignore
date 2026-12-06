@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.venv/
+# lecture slides from the course, not redistributed
+task-sources/
