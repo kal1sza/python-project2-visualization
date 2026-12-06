@@ -16,13 +16,17 @@ Outputs (in outputs/):
 The data split, scaler and models are rebuilt exactly as in main.py
 (same test_size, stratify and random_state), so every number matches.
 """
+from __future__ import annotations
+
 from pathlib import Path
+from typing import Callable, Sequence
 import argparse
 
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.patches import Patch
@@ -44,7 +48,8 @@ TRAIN_C, VAL_C = "#3A4A5C", "#E07A2F"   # accuracy-curve colours (ink / accent)
 # ----------------------------------------------------------------------------
 # The supplied pipeline, rebuilt (identical parameters to main.py)
 # ----------------------------------------------------------------------------
-def pipeline():
+def pipeline() -> dict:
+    """Data split, scaler, probe grid and the 3D binary model, exactly as in main.py."""
     iris = load_iris()
     X, y = iris.data[:, 2:4], iris.target
     train, val = train_test_split(np.arange(len(y)), test_size=.3, stratify=y, random_state=42)
@@ -61,7 +66,8 @@ def pipeline():
 # ----------------------------------------------------------------------------
 # E1 — side-by-side comparison on the held-out flowers
 # ----------------------------------------------------------------------------
-def classifier_comparison(d, out):
+def classifier_comparison(d: dict, out: Path) -> None:
+    """E1: both classifiers side by side; only held-out (validation) errors ringed."""
     X, y, tr, va, sc = d["X"], d["y"], d["train"], d["val"], d["scaler"]
     models = [("Logistic regression", LogisticRegression(max_iter=500)),
               ("Random forest", RandomForestClassifier(n_estimators=100, random_state=42))]
@@ -91,7 +97,7 @@ def classifier_comparison(d, out):
 # ----------------------------------------------------------------------------
 # E2 — how far is each location from the q = 0.5 plane?
 # ----------------------------------------------------------------------------
-def plane_margin(d, out, band=0.25):
+def plane_margin(d: dict, out: Path, band: float = 0.25) -> dict:
     """q = sigmoid(s) with s = w·x + b.  The signed distance of x to the plane
     is s / ||w|| (cm), so q depends on that single number only:
         q = sigmoid(||w|| * distance).
@@ -172,7 +178,12 @@ def plane_margin(d, out, band=0.25):
 # ----------------------------------------------------------------------------
 # E3 / E4 — replay of the saved softmax-regression states
 # ----------------------------------------------------------------------------
-def load_states(d):
+def load_states(d: dict) -> tuple[Callable[[int], dict], np.ndarray, int]:
+    """Load the saved (W, b) states and accuracy history; verify the replay.
+
+    Returns state(epoch) -> dict for draw_frame, the history table and the
+    number of saved epochs.
+    """
     st = np.load(DATA / "learning_states.npz")
     hist = np.genfromtxt(DATA / "learning_history.csv", delimiter=",", names=True)
     W, B = st["weights"], st["biases"]                 # (301, 2, 3), (301, 3)
@@ -190,7 +201,8 @@ def load_states(d):
     return state, hist, len(W)
 
 
-def accuracy_axes(ax, hist, upto=None, marks=()):
+def accuracy_axes(ax: Axes, hist: np.ndarray, upto: int | None = None,
+                  marks: Sequence[int] = ()) -> None:
     """Train / validation accuracy against epoch, optionally only up to `upto`."""
     ep, tr, va = hist["epoch"], hist["train_accuracy"], hist["val_accuracy"]
     n = len(ep) if upto is None else upto + 1
@@ -210,7 +222,9 @@ def accuracy_axes(ax, hist, upto=None, marks=()):
     ax.set_ylabel("accuracy")
 
 
-def learning_snapshots(d, out, state, hist):
+def learning_snapshots(d: dict, out: Path, state: Callable[[int], dict],
+                       hist: np.ndarray) -> list[int]:
+    """E3: decision regions at four data-chosen epochs + accuracy curves."""
     va = hist["val_accuracy"]
     # Data-driven epochs: start, early, first time validation reaches 90 %, end.
     first90 = int(np.flatnonzero(va >= 0.9)[0])
@@ -238,7 +252,9 @@ def learning_snapshots(d, out, state, hist):
     return epochs
 
 
-def learning_gif(d, out, state, hist, n_states):
+def learning_gif(d: dict, out: Path, state: Callable[[int], dict], hist: np.ndarray,
+                 n_states: int) -> None:
+    """E4: the full replay as a GIF (every epoch up to 40, then every 4th)."""
     frames = list(range(0, 40)) + list(range(40, n_states, 4))
     if frames[-1] != n_states - 1:
         frames.append(n_states - 1)
@@ -261,7 +277,8 @@ def learning_gif(d, out, state, hist, n_states):
     plt.close(fig)
 
 
-def main():
+def main() -> None:
+    """Command line entry point: python extension.py [--out DIR] [--no-gif]."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path("outputs"))
     ap.add_argument("--no-gif", action="store_true")

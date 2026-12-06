@@ -7,6 +7,10 @@ labelled the same way across all figures.
 Importing this module applies the Matplotlib rcParams once (before main.py
 creates any figure, because main.py imports tasks.py first).
 """
+from __future__ import annotations
+
+from typing import Sequence
+
 import numpy as np
 import matplotlib as mpl
 from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColormap, to_rgb
@@ -29,7 +33,7 @@ PANE = "#F7F8FA"     # 3D pane background
 PLANE = "#7D8A97"    # the q = 0.5 decision plane
 
 
-def mix(color, other="#FFFFFF", amount=0.5):
+def mix(color: str, other: str = "#FFFFFF", amount: float = 0.5) -> tuple[float, float, float]:
     """Linear blend of two colours: amount=0 -> color, amount=1 -> other."""
     c, o = np.array(to_rgb(color)), np.array(to_rgb(other))
     return tuple((1 - amount) * c + amount * o)
@@ -120,25 +124,25 @@ mpl.rcParams.update(STYLE)
 # ----------------------------------------------------------------------------
 # Small helpers shared by the plotting functions
 # ----------------------------------------------------------------------------
-def species_handles(classes=(0, 1, 2), label_suffix=""):
+def species_handles(classes: Sequence[int] = (0, 1, 2), label_suffix: str = "") -> list[Line2D]:
     """Legend handles: one saturated dot per species."""
     return [Line2D([], [], ls="", marker="o", ms=6.5, mfc=SPECIES_COLORS[k], mec="white",
                    mew=0.8, label=SPECIES[k] + label_suffix) for k in classes]
 
 
-def region_handles(classes=(0, 1, 2)):
+def region_handles(classes: Sequence[int] = (0, 1, 2)) -> list[tuple[Patch, Line2D]]:
     """Legend handles combining a region tint and a dot of the same species."""
     return [(Patch(fc=REGION_COLORS[k], ec=FAINT, lw=0.5),
              Line2D([], [], ls="", marker="o", ms=5.5, mfc=SPECIES_COLORS[k], mec="white", mew=0.8))
             for k in classes]
 
 
-def ring_handle(label):
+def ring_handle(label: str) -> Line2D:
     """Legend handle for the dark ring that marks a disagreement / error."""
     return Line2D([], [], ls="", marker="o", ms=9, mfc="none", mec=INK, mew=1.2, label=label)
 
 
-def style_3d(ax, elev=18, azim=-58):
+def style_3d(ax, elev: float = 18, azim: float = -58) -> None:
     """Consistent 3D look: light panes, thin grid, padded labels, fixed view."""
     ax.view_init(elev=elev, azim=azim)
     for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
@@ -153,7 +157,7 @@ def style_3d(ax, elev=18, azim=-58):
     ax.set_box_aspect(None, zoom=0.9)
 
 
-def title_3d(ax, title, subtitle=None):
+def title_3d(ax, title: str, subtitle: str | None = None) -> None:
     """Left-aligned title (and muted subtitle) matching the 2D figures."""
     ax.text2D(0.0, 1.0, title, transform=ax.transAxes, ha="left", va="top",
               fontsize=mpl.rcParams["axes.titlesize"], fontweight="semibold", color=INK)
@@ -162,7 +166,7 @@ def title_3d(ax, title, subtitle=None):
                   fontsize=9, color=MUTED)
 
 
-def padded_range(values, pad=0.08):
+def padded_range(values: np.ndarray, pad: float = 0.08) -> tuple[float, float]:
     """(min, max) of the data widened by a fraction of its span."""
     lo, hi = float(np.min(values)), float(np.max(values))
     span = hi - lo

@@ -11,6 +11,8 @@ Thumbnails are the real PNG files in outputs/.
 Needs a Chinese font (Microsoft YaHei on Windows; Noto Sans CJK / PingFang as
 fallbacks). The plotting code in tasks.py does not need one.
 """
+from __future__ import annotations
+
 from pathlib import Path
 
 import matplotlib
@@ -43,7 +45,8 @@ COLS = [(0.00, 1.30), (1.47, 2.90), (3.07, 4.27), (4.43, 6.30)]   # x ranges (in
 LANES = [(2.27, 3.02), (1.37, 2.12), (0.47, 1.22)]               # y ranges (in)
 
 
-def box(ax, col, lane, title, body, mine=False, mono=False):
+def box(ax, col: int, lane: int, title: str, body: str, mine: bool = False,
+        mono: bool = False) -> None:
     """Rounded box filling one (column, lane) cell, with a title and body text."""
     (x0, x1), (y0, y1) = COLS[col], LANES[lane]
     ax.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0,
@@ -58,7 +61,7 @@ def box(ax, col, lane, title, body, mine=False, mono=False):
             color=INK if mine else MUTED, linespacing=1.45)
 
 
-def arrow(ax, col, lane, red=False):
+def arrow(ax, col: int, lane: int, red: bool = False) -> None:
     """Arrow from the right edge of column `col` to the next column, mid-lane."""
     y = sum(LANES[lane]) / 2
     ax.add_patch(FancyArrowPatch((COLS[col][1] + 0.025, y), (COLS[col + 1][0] - 0.025, y),
@@ -66,7 +69,8 @@ def arrow(ax, col, lane, red=False):
                                  color=MINE if red else MUTED, shrinkA=0, shrinkB=0))
 
 
-def thumb(fig, name, x, y, h=None, w=None, crop=None):
+def thumb(fig, name: str, x: float, y: float, h: float | None = None, w: float | None = None,
+          crop: tuple[float, float, float, float] | None = None) -> tuple[float, float]:
     """Place outputs/<name> with its lower-left corner at (x, y) inches.
 
     Give the height or the width; the other follows from the image aspect.
@@ -88,7 +92,8 @@ def thumb(fig, name, x, y, h=None, w=None, crop=None):
     return w, h
 
 
-def main():
+def main() -> None:
+    """Draw the overview and save docs/overview.png."""
     fig = plt.figure(figsize=(W, H), dpi=300)
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, W); ax.set_ylim(0, H); ax.axis("off")

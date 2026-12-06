@@ -3,9 +3,21 @@
 Every function below only *draws*: models are fitted in main.py (or
 extension.py) and passed in. Colours, fonts and labels come from viz_style.py
 so all figures share one visual language.
+
+Shapes used throughout (from main.py):
+  xx, yy        (120, 160) probe grid, petal length / width in cm
+  region        (120, 160) predicted class id 0/1/2 at each probe
+  probabilities (120, 160, 3) predict_proba reshaped onto the grid
+  X, y          2D task: (150, 2) [petal length, petal width] in cm, true ids 0/1/2
+                3D task: (100, 3) [sepal width, petal length, petal width] in cm, ids 1/2
 """
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.legend_handler import HandlerTuple
@@ -16,11 +28,16 @@ from viz_style import (INK, LABELS, MUTED, PLANE, PROB_CMAPS, PROB_LEVELS, Q_CMA
                        padded_range, region_handles, ring_handle, species_handles, style_3d,
                        title_3d)
 
+if TYPE_CHECKING:                      # imported only for the type annotations
+    from mpl_toolkits.mplot3d.axes3d import Axes3D
+    from sklearn.linear_model import LogisticRegression
+
 
 # ----------------------------------------------------------------------------
 # Shared helpers
 # ----------------------------------------------------------------------------
-def _grid_lookup(xx, yy, region, points):
+def _grid_lookup(xx: np.ndarray, yy: np.ndarray, region: np.ndarray,
+                 points: np.ndarray) -> np.ndarray:
     """Class of the grid cell nearest to each (x, y) point.
 
     The probe grid is regular, so the nearest probe is found independently
@@ -32,7 +49,7 @@ def _grid_lookup(xx, yy, region, points):
     return region[iy, ix]
 
 
-def _smooth(a, width=3, passes=2):
+def _smooth(a: np.ndarray, width: int = 3, passes: int = 2) -> np.ndarray:
     """Separable box blur (numpy only). Two passes approximate a Gaussian.
 
     Contouring a 0/1 class indicator gives a 45-degree staircase one probe
@@ -51,7 +68,8 @@ def _smooth(a, width=3, passes=2):
     return a
 
 
-def _class_boundaries(ax, xx, yy, region, **line_style):
+def _class_boundaries(ax: Axes, xx: np.ndarray, yy: np.ndarray, region: np.ndarray,
+                      **line_style) -> None:
     """Draw a line wherever the predicted class changes.
 
     For every class k the (smoothed) indicator region == k is contoured at
@@ -61,7 +79,7 @@ def _class_boundaries(ax, xx, yy, region, **line_style):
         ax.contour(xx, yy, _smooth(region == k), levels=[0.5], **line_style)
 
 
-def _positive_column(model, positive=2):
+def _positive_column(model: LogisticRegression, positive: int = 2) -> int:
     """Index of the probability column that belongs to class `positive`.
 
     The binary model has classes_ == [1, 2], so virginica is column 1 here
@@ -70,7 +88,8 @@ def _positive_column(model, positive=2):
     return int(np.flatnonzero(model.classes_ == positive)[0])
 
 
-def plane_mesh(model, X, n=40):
+def plane_mesh(model: LogisticRegression, X: np.ndarray,
+               n: int = 40) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Points (x2, x3, x4) on the plane  w2*x2 + w3*x3 + w4*x4 + b = 0.
 
     For a binary logistic model q = sigmoid(s), so q = 0.5 exactly where the
@@ -92,31 +111,43 @@ def plane_mesh(model, X, n=40):
     return tuple(coords)                          # (x2_grid, x3_grid, x4_grid)
 
 
-def probe_grid_3d(X, shape=(11, 15, 11)):
+def probe_grid_3d(X: np.ndarray, shape: tuple[int, int, int] = (11, 15, 11)) -> np.ndarray:
     """Synthetic probes filling the data box: shape[i] values per feature."""
     axes = [np.linspace(*padded_range(X[:, i], 0.02), n) for i, n in enumerate(shape)]
     mesh = np.meshgrid(*axes, indexing="ij")
     return np.column_stack([m.ravel() for m in mesh])  # (11*15*11, 3) = (1815, 3)
 
 
-def draw_plane(ax, model, X):
+def draw_plane(ax: Axes3D, model: LogisticRegression, X: np.ndarray) -> None:
     """Translucent q = 0.5 plane with a light wireframe that shows its tilt."""
     x2g, x3g, x4g = plane_mesh(model, X)
     ax.plot_surface(x2g, x3g, x4g, color=PLANE, alpha=0.30, edgecolor="none", shade=False)
     ax.plot_wireframe(x2g, x3g, x4g, rcount=7, ccount=7, color=PLANE, linewidth=0.5, alpha=0.55)
 
 
-def plane_equation(model):
+def plane_equation(model: LogisticRegression) -> str:
     """Human-readable plane equation with the fitted (raw-centimetre) weights."""
     (w2, w3, w4), b = model.coef_[0], model.intercept_[0]
     return f"s = {w2:+.2f}·x₂ {w3:+.2f}·x₃ {w4:+.2f}·x₄ {b:+.2f} = 0"
 
 
 # Task #1, slides 43–46 — 2D decision regions
-def plot_regions(ax, xx, yy, region, X, y,
-                 title="Predicted regions and observed species", legend=True,
-                 highlight=None, highlight_label="flower ≠ region"):
-    # TODO A: contourf for predicted labels, scatter for measured labels, axis units.
+def plot_regions(ax: Axes, xx: np.ndarray, yy: np.ndarray, region: np.ndarray,
+                 X: np.ndarray, y: np.ndarray,
+                 title: str | None = "Predicted regions and observed species",
+                 legend: bool = True, highlight: np.ndarray | None = None,
+                 highlight_label: str = "flower ≠ region") -> np.ndarray:
+    """Task #1: predicted class regions with the measured flowers on top.
+
+    ax         2D axes to draw on
+    xx, yy     probe grid (cm); region: predicted class id at every probe
+    X, y       measured flowers (cm) and their true class ids
+    title, legend   switched off when the panel is reused (extension E1, E3)
+    highlight  optional boolean mask of flowers to ring; by default a flower is
+               ringed when its colour differs from the region under it
+    Returns the boolean mask of ringed flowers.
+    """
+    # Starter brief A: contourf for predicted labels, scatter for measured labels, axis units.
     # 1) Exact background: one tile per probe, coloured by the predicted class.
     ax.pcolormesh(xx, yy, region, cmap=REGION_CMAP, norm=REGION_NORM,
                   shading="nearest", rasterized=True)
@@ -156,8 +187,17 @@ def plot_regions(ax, xx, yy, region, X, y,
 
 
 # Task #1, slides 47–49 — probability maps for each classifier
-def plot_probabilities(axes, xx, yy, probabilities, class_names, X=None, y=None):
-    # TODO B: one panel per class, same 0..1 levels and meaningful colorbars.
+def plot_probabilities(axes: np.ndarray, xx: np.ndarray, yy: np.ndarray,
+                       probabilities: np.ndarray, class_names: list[str],
+                       X: np.ndarray | None = None, y: np.ndarray | None = None) -> None:
+    """Task #1: one probability map per species on a common 0-1 scale.
+
+    axes           three 2D axes (one per class, in model.classes_ order)
+    probabilities  (rows, cols, 3) predict_proba on the probe grid
+    class_names    species names used in the panel titles
+    X, y           optional: overlay the measured flowers
+    """
+    # Starter brief B: one panel per class, same 0..1 levels and meaningful colorbars.
     axes = np.ravel(axes)
     fig = axes[0].figure
     for k, (ax, name) in enumerate(zip(axes, class_names)):
@@ -189,8 +229,14 @@ def plot_probabilities(axes, xx, yy, probabilities, class_names, X=None, y=None)
 
 
 # Task #2, slides 50–52 — binary decision plane
-def plot_boundary_3d(ax, model, X, y):
-    # TODO C: observed points + linear binary 0.5 boundary plane.
+def plot_boundary_3d(ax: Axes3D, model: LogisticRegression, X: np.ndarray,
+                     y: np.ndarray) -> None:
+    """Task #2: the plane where P(virginica) = 0.5, with the 100 measured flowers.
+
+    model  binary LogisticRegression, classes_ == [1, 2], fitted in raw cm
+    X, y   (100, 3) [sepal width, petal length, petal width] and ids 1/2
+    """
+    # Starter brief C: observed points + linear binary 0.5 boundary plane.
     # The supplied binary model is fitted in raw feature units.
     style_3d(ax)
     neg, pos = model.classes_           # [1, 2] -> versicolor, virginica
@@ -214,8 +260,14 @@ def plot_boundary_3d(ax, model, X, y):
 
 
 # Task #3, slide 53 — probabilities in 3D
-def plot_probability_3d(ax, model, X, y):
-    # TODO D: sample a 3D grid and show a class probability with a fixed scale.
+def plot_probability_3d(ax: Axes3D, model: LogisticRegression, X: np.ndarray,
+                        y: np.ndarray) -> None:
+    """Task #3: q = P(virginica) at 1815 synthetic probes, fixed 0-1 colour scale.
+
+    Same arguments as plot_boundary_3d. Probes are chosen model inputs filling
+    the data box, not measured flowers.
+    """
+    # Starter brief D: sample a 3D grid and show a class probability with a fixed scale.
     # Supplement the volume with slices if helpful. Label all three features.
     style_3d(ax)
     probes = probe_grid_3d(X)                               # (1815, 3) synthetic inputs
@@ -246,7 +298,8 @@ def plot_probability_3d(ax, model, X, y):
 
 
 # Task #4, slides 54–57 — optional hook for a saved-state extension
-def draw_frame(ax, state, grid, shape, X, y, legend=True):
+def draw_frame(ax: Axes, state: dict, grid: np.ndarray, shape: tuple[int, int],
+               X: np.ndarray, y: np.ndarray, legend: bool = True) -> np.ndarray:
     # Optional Task 4 extension: use a saved (W,b) pair, without retraining.
     """Draw the decision regions of one saved softmax-regression state.
 
